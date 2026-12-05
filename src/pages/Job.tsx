@@ -17,6 +17,7 @@ type Job = {
   tasks: AssignmentTask[]
   photos: Photo[]
   submitter: { display_name: string } | null
+  team: { name: string; color: string } | null
 }
 
 export default function JobPage() {
@@ -39,7 +40,7 @@ export default function JobPage() {
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('rnb_assignments')
-      .select('id,date,status,notes,submitted_at,client:rnb_clients(id,name,address,phone),workers:rnb_assignment_workers(worker:rnb_profiles(id,display_name)),tasks:rnb_assignment_tasks(*),photos:rnb_assignment_photos(*),submitter:rnb_profiles!rnb_assignments_submitted_by_fkey(display_name)')
+      .select('id,date,status,notes,submitted_at,client:rnb_clients(id,name,address,phone),workers:rnb_assignment_workers(worker:rnb_profiles(id,display_name)),tasks:rnb_assignment_tasks(*),photos:rnb_assignment_photos(*),submitter:rnb_profiles!rnb_assignments_submitted_by_fkey(display_name),team:rnb_teams(name,color)')
       .eq('id', id!)
       .maybeSingle()
     if (error) return setError(errText(error))
@@ -84,8 +85,11 @@ export default function JobPage() {
   const done = all.filter((t) => t.done).length
   const workers = job.workers.map((w) => w.worker).filter(Boolean) as { id: string; display_name: string }[]
   const backTo = job.date === today() ? '/' : `/?d=${job.date}`
+  // After submission the job is locked; only managers can still change it.
+  const locked = job.status === 'submitted' && !isAdmin
 
   async function toggle(t: AssignmentTask) {
+    if (locked) return
     const v = !t.done
     setJob((j) => j && { ...j, status: j.status === 'pending' && v ? 'in_progress' : j.status, tasks: j.tasks.map((x) => (x.id === t.id ? { ...x, done: v } : x)) })
     const { error } = await supabase.rpc('rnb_set_task_done', { p_task: t.id, p_done: v })
@@ -144,9 +148,11 @@ export default function JobPage() {
     setError('')
     setPhase('building')
     try {
-      if (noteTimer.current) await saveNotes()
-      const { error } = await supabase.rpc('rnb_submit', { p_assignment: job!.id })
-      if (error) throw error
+      if (!locked) {
+        if (noteTimer.current) await saveNotes()
+        const { error } = await supabase.rpc('rnb_submit', { p_assignment: job!.id })
+        if (error) throw error
+      }
       const { buildReportPdf } = await import('../lib/report')
       const file = await buildReportPdf({
         client: job!.client?.name ?? '',
@@ -218,6 +224,12 @@ export default function JobPage() {
           {job.client?.address && workers.length > 0 && <span>·</span>}
           <span>{workers.map((w) => w.display_name.split(' ')[0]).join(', ')}</span>
         </div>
+        {job.team && (
+          <div className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold rounded-full px-2.5 py-1 border" style={{ color: job.team.color, borderColor: job.team.color }}>
+            <span className="w-2 h-2 rounded-full" style={{ background: job.team.color }} aria-hidden="true" />
+            צוות {job.team.name}
+          </div>
+        )}
         {all.length > 0 && (
           <div className="flex items-center gap-3 mt-5">
             <div className="flex-1 flex gap-[3px]" aria-hidden="true">
@@ -244,6 +256,15 @@ export default function JobPage() {
         )}
       </div>
 
+      {job.status === 'submitted' && (
+        <div className="px-[22px] pt-4">
+          <div className="rounded-2xl bg-sage-soft text-sage-dark px-4 py-3 text-[15px] flex items-center gap-2">
+            <Icon name="check" size={18} stroke={2.6} />
+            {locked ? 'הדו״ח הוגש והעבודה נעולה. רק מנהל יכול לערוך.' : 'הדו״ח הוגש. כמנהל אפשר עדיין לערוך.'}
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="px-[22px] pt-4">
           <ErrorBox>{error}</ErrorBox>
@@ -256,7 +277,7 @@ export default function JobPage() {
             <H2>משימות קבועות</H2>
           </div>
           {fixed.map((t, i) => (
-            <TaskRow key={t.id} t={t} last={i === fixed.length - 1} onToggle={() => toggle(t)} />
+            <TaskRow key={t.id} t={t} last={i === fixed.length - 1} disabled={locked} onToggle={() => toggle(t)} />
           ))}
         </div>
       )}
@@ -265,7 +286,7 @@ export default function JobPage() {
         <div className="mx-[22px] mt-5 bg-rose-soft rounded-[18px] px-4 py-3.5">
           <h2 className="m-0 mb-1 font-serif text-[20px] font-bold text-rose-dark">נוסף לביקור הזה</h2>
           {extra.map((t) => (
-            <TaskRow key={t.id} t={t} last tone="rose" onToggle={() => toggle(t)} />
+            <TaskRow key={t.id} t={t} last tone="rose" disabled={locked} onToggle={() => toggle(t)} />
           ))}
         </div>
       )}
@@ -279,7 +300,7 @@ export default function JobPage() {
             <span>הערה למנהל</span>
             <span aria-live="polite">{noteState === 'saving' ? 'שומר…' : noteState === 'saved' ? 'נשמר' : ''}</span>
           </span>
-          <textarea value={notes} onChange={(e) => onNotes(e.target.value)} onBlur={() => noteTimer.current && saveNotes()} placeholder="מה ראיתם היום בגינה?" rows={3} className="min-h-[88px] rounded-[14px] border border-line bg-white p-3 text-[16px] resize-y" />
+          <textarea readOnly={locked} value={notes} onChange={(e) => onNotes(e.target.value)} onBlur={() => noteTimer.current && saveNotes()} placeholder={locked ? 'אין הערות' : 'מה ראיתם היום בגינה?'} rows={3} className="min-h-[88px] rounded-[14px] border border-line bg-white p-3 text-[16px] resize-y" />
         </label>
         <div className="grid grid-cols-3 gap-2">
           {job.photos.map((p) => (
@@ -289,7 +310,7 @@ export default function JobPage() {
                   <img src={urls[p.path]} alt="תמונה מהביקור" className="w-full h-full object-cover" />
                 </a>
               ) : null}
-              {(isAdmin || p.uploaded_by === profile?.id) && (
+              {(isAdmin || (!locked && p.uploaded_by === profile?.id)) && (
                 <button aria-label="מחיקת תמונה" onClick={() => removePhoto(p)} className="absolute top-1 left-1 w-9 h-9 rounded-full bg-ink/60 text-white flex items-center justify-center">
                   <Icon name="x" size={16} />
                 </button>
@@ -301,11 +322,13 @@ export default function JobPage() {
               <span className="w-5 h-5 rounded-full border-2 border-line border-t-rose animate-spin" />
             </div>
           ))}
+          {!locked && (
           <label className="aspect-square rounded-[14px] border border-dashed border-stone bg-white text-rose text-[13px] font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer">
             <Icon name="camera" size={22} />
             הוספת תמונה
             <input ref={fileInput} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => addPhotos(e.target.files)} />
           </label>
+          )}
         </div>
       </div>
 
@@ -326,7 +349,7 @@ export default function JobPage() {
           <>
             <button onClick={finish} disabled={phase === 'building' || uploading > 0} className="h-[58px] rounded-full bg-ink text-paper font-bold text-[16px] flex items-center justify-center gap-2.5 disabled:opacity-60">
               <Icon name="whatsapp" />
-              {phase === 'building' ? 'מכין את הדו״ח…' : job.status === 'submitted' ? 'שליחת דו״ח מעודכן בוואטסאפ' : 'סיום ושליחת דו״ח בוואטסאפ'}
+              {phase === 'building' ? 'מכין את הדו״ח…' : locked ? 'שליחת הדו״ח שוב בוואטסאפ' : job.status === 'submitted' ? 'שליחת דו״ח מעודכן בוואטסאפ' : 'סיום ושליחת דו״ח בוואטסאפ'}
             </button>
             <div className="text-center text-[13px] text-muted">
               {job.status === 'submitted' && job.submitted_at
@@ -340,10 +363,10 @@ export default function JobPage() {
   )
 }
 
-function TaskRow({ t, last, onToggle, tone = 'sage' }: { t: AssignmentTask; last: boolean; onToggle: () => void; tone?: 'sage' | 'rose' }) {
+function TaskRow({ t, last, onToggle, disabled = false, tone = 'sage' }: { t: AssignmentTask; last: boolean; onToggle: () => void; disabled?: boolean; tone?: 'sage' | 'rose' }) {
   return (
-    <label className={`flex items-center gap-3.5 min-h-[52px] cursor-pointer ${last ? '' : 'border-b border-line-soft'}`}>
-      <input type="checkbox" className="sr-only peer" checked={t.done} onChange={onToggle} />
+    <label className={`flex items-center gap-3.5 min-h-[52px] ${disabled ? '' : 'cursor-pointer'} ${last ? '' : 'border-b border-line-soft'}`}>
+      <input type="checkbox" className="sr-only peer" checked={t.done} disabled={disabled} onChange={onToggle} />
       <span className={`w-6 h-6 rounded-md shrink-0 flex items-center justify-center peer-focus-visible:outline-2 peer-focus-visible:outline-rose ${t.done ? (tone === 'rose' ? 'bg-rose text-white' : 'bg-sage text-white') : 'border-2 border-stone'}`}>
         {t.done && <Icon name="check" size={15} stroke={3} />}
       </span>

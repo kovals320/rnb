@@ -3,11 +3,14 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase, errText, type Client, type Profile } from '../lib/supabase'
 import { fullDate, today } from '../lib/dates'
 import { ErrorBox, Icon, Page, Spinner, inputCls } from '../components/ui'
+import { useTeams } from '../lib/teams'
+import type { Team } from '../lib/supabase'
 
 type Existing = {
   id: string
   date: string
   client_id: string
+  team_id: string | null
   workers: { worker_id: string }[]
   tasks: { id: string; kind: 'fixed' | 'extra'; title: string }[]
 }
@@ -25,6 +28,9 @@ export default function AssignmentForm() {
   const [workers, setWorkers] = useState<string[]>([])
   const [extras, setExtras] = useState<string[]>([])
   const [newExtra, setNewExtra] = useState('')
+  const [teamId, setTeamId] = useState<string | null>(null)
+  const [teamTouched, setTeamTouched] = useState(false)
+  const teams = useTeams()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -40,12 +46,14 @@ export default function AssignmentForm() {
       setClients(((c as Client[]) ?? []).map((x) => ({ ...x, taskCount: counts[x.id] || 0 })))
       setPeople((p as Profile[]) ?? [])
       if (id) {
-        const { data, error } = await supabase.from('rnb_assignments').select('id,date,client_id,workers:rnb_assignment_workers(worker_id),tasks:rnb_assignment_tasks(id,kind,title,position)').eq('id', id).single()
+        const { data, error } = await supabase.from('rnb_assignments').select('id,date,client_id,team_id,workers:rnb_assignment_workers(worker_id),tasks:rnb_assignment_tasks(id,kind,title,position)').eq('id', id).single()
         if (error) return setError(errText(error))
         const e = data as unknown as Existing
         setExisting(e)
         setDate(e.date)
         setClientId(e.client_id)
+        setTeamId(e.team_id)
+        setTeamTouched(true)
         setWorkers(e.workers.map((w) => w.worker_id))
         setExtras(e.tasks.filter((t) => t.kind === 'extra').map((t) => t.title))
       }
@@ -60,6 +68,21 @@ export default function AssignmentForm() {
   }, [clients, q, clientId])
   const pickable = people.filter((p) => p.schedulable || workers.includes(p.id))
 
+  // Default team: the one team leader scheduled on the job; else the shared fixed team of the chosen workers.
+  function suggestTeam(ids: string[], ts: Team[]): string | null {
+    const led = ts.filter((t) => t.leader_id && ids.includes(t.leader_id))
+    if (led.length === 1) return led[0].id
+    if (led.length > 1) return null
+    const own = new Set(people.filter((p) => ids.includes(p.id) && p.team_id).map((p) => p.team_id))
+    return own.size === 1 ? ([...own][0] as string) : null
+  }
+  function toggleWorker(pid: string) {
+    const next = workers.includes(pid) ? workers.filter((w) => w !== pid) : [...workers, pid]
+    setWorkers(next)
+    if (!teamTouched) setTeamId(suggestTeam(next, teams))
+  }
+  const teamOf = (pid: string | null) => teams.find((t) => t.id === pid)
+
   function addExtra() {
     const t = newExtra.trim()
     if (t && !extras.includes(t)) setExtras([...extras, t])
@@ -73,13 +96,13 @@ export default function AssignmentForm() {
     const pending = newExtra.trim() && !extras.includes(newExtra.trim()) ? [...extras, newExtra.trim()] : extras
     try {
       if (!existing) {
-        const { data, error } = await supabase.rpc('rnb_create_assignment', { p_date: date, p_client: clientId, p_workers: workers, p_extra: pending })
+        const { data, error } = await supabase.rpc('rnb_create_assignment', { p_date: date, p_client: clientId, p_workers: workers, p_extra: pending, p_team: teamId })
         if (error) throw error
         nav(`/job/${data}`, { replace: true })
         return
       }
       const aid = existing.id
-      const { error: e1 } = await supabase.from('rnb_assignments').update({ date, client_id: clientId, updated_at: new Date().toISOString() }).eq('id', aid)
+      const { error: e1 } = await supabase.from('rnb_assignments').update({ date, client_id: clientId, team_id: teamId, updated_at: new Date().toISOString() }).eq('id', aid)
       if (e1) throw e1
       if (clientId !== existing.client_id) {
         await supabase.from('rnb_assignment_tasks').delete().eq('assignment_id', aid).eq('kind', 'fixed')
@@ -185,14 +208,35 @@ export default function AssignmentForm() {
           {pickable.map((p) => {
             const on = workers.includes(p.id)
             return (
-              <button key={p.id} aria-pressed={on} onClick={() => setWorkers(on ? workers.filter((w) => w !== p.id) : [...workers, p.id])} className={`h-11 px-4 rounded-full border text-[15px] flex items-center gap-1.5 ${on ? 'bg-ink border-ink text-paper font-semibold' : 'bg-white border-line font-medium'}`}>
-                {on && <Icon name="check" size={14} stroke={3} />}
+              <button key={p.id} aria-pressed={on} onClick={() => toggleWorker(p.id)} className={`h-11 px-4 rounded-full border text-[15px] flex items-center gap-1.5 ${on ? 'bg-ink border-ink text-paper font-semibold' : 'bg-white border-line font-medium'}`}>
+                {on ? <Icon name="check" size={14} stroke={3} /> : teamOf(p.team_id) && <span className="w-2.5 h-2.5 rounded-full" style={{ background: teamOf(p.team_id)!.color }} aria-hidden="true" />}
                 {p.display_name}
+                {p.role === 'team_leader' && <span className={`text-[12px] ${on ? 'opacity-70' : 'text-muted'}`}>ראש צוות</span>}
               </button>
             )
           })}
         </div>
       </section>
+
+      {teams.length > 0 && (
+        <section className="px-[22px] pt-6">
+          <div className="flex justify-between items-baseline">
+            <span className="text-[13px] font-semibold tracking-[1.5px] text-rose">צוות</span>
+            <span className="text-[12px] text-muted">{teamTouched ? 'נבחר ידנית' : 'נבחר אוטומטית לפי ראש הצוות'}</span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="צוות">
+            {[...teams.filter((t) => t.active || t.id === teamId), null].map((t) => {
+              const on = (t?.id ?? null) === teamId
+              return (
+                <button key={t?.id ?? 'none'} aria-pressed={on} onClick={() => (setTeamId(t?.id ?? null), setTeamTouched(true))} className={`h-11 px-4 rounded-full border-2 text-[15px] flex items-center gap-1.5 ${on ? 'font-semibold text-white' : 'bg-white font-medium'}`} style={t ? { borderColor: t.color, background: on ? t.color : undefined, color: on ? '#fff' : t.color } : { borderColor: on ? '#2A2320' : '#E5DDD3', background: on ? '#2A2320' : undefined, color: on ? '#FBF8F4' : undefined }}>
+                  {on && <Icon name="check" size={14} stroke={3} />}
+                  {t ? `צוות ${t.name}` : 'ללא צוות'}
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       <section className="px-[22px] pt-6">
         <div className="flex justify-between items-baseline">

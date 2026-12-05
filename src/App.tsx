@@ -9,6 +9,7 @@ import AssignmentForm from './pages/AssignmentForm'
 import Clients from './pages/Clients'
 import ClientDetail from './pages/ClientDetail'
 import Workers from './pages/Workers'
+import Export from './pages/Export'
 import InstallPrompt from './components/InstallPrompt'
 
 function Gate({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/clients" element={<Gate admin><Clients /></Gate>} />
           <Route path="/clients/:id" element={<Gate admin><ClientDetail /></Gate>} />
           <Route path="/workers" element={<Gate admin><Workers /></Gate>} />
+          <Route path="/export" element={<Gate admin><Export /></Gate>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

@@ -10,7 +10,7 @@ export const supabase = createClient(url, key, {
 
 export const PHOTO_BUCKET = 'rnb-photos'
 
-export type Role = 'admin' | 'worker'
+export type Role = 'admin' | 'team_leader' | 'worker'
 export type Profile = {
   id: string
   display_name: string
@@ -19,7 +19,12 @@ export type Profile = {
   role: Role
   active: boolean
   schedulable: boolean
+  team_id: string | null
 }
+export type Team = { id: string; name: string; color: string; leader_id: string | null; position: number; active: boolean }
+export const ROLE_LABEL: Record<Role, string> = { admin: 'מנהל', team_leader: 'ראש צוות', worker: 'עובד' }
+// Preset team colors: distinct from each other and from the status colors (sage = submitted, rose = in progress)
+export const TEAM_COLORS = ['#2F5D8A', '#B5651D', '#6B4C9A', '#1F7A7A', '#8A6D1F', '#4A4A8C', '#A33E6B', '#5A6B2E']
 export type Client = {
   id: string
   name: string

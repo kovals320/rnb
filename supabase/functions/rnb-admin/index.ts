@@ -66,7 +66,8 @@ Deno.serve(async (req) => {
         email,
         display_name,
         phone: body.phone || null,
-        role: body.role === "admin" ? "admin" : "worker",
+        role: ["admin", "team_leader"].includes(body.role) ? body.role : "worker",
+        team_id: body.team_id || null,
         active,
         schedulable: active && (body.schedulable === undefined ? true : !!body.schedulable),
       });

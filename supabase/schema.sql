@@ -76,3 +76,12 @@ create table public.rnb_settings (key text primary key, value text);  -- report_
 -- Admin RPC: rnb_create_assignment(date, client, workers[], extra_titles[]) — copies fixed tasks.
 -- Storage bucket rnb-photos (private) with matching policies.
 -- Edge function rnb-admin (supabase/functions/rnb-admin): create_user, set_password (admins only).
+
+-- Stage 1 (2026-12): teams
+-- rnb_teams(id, name, color, leader_id unique -> rnb_profiles, position, active)
+-- rnb_profiles.role in ('admin','team_leader','worker'); rnb_profiles.team_id -> rnb_teams (fixed team)
+-- rnb_assignments.team_id -> rnb_teams (defaults to the scheduled team leader's team)
+-- rnb_led_team(): team the caller leads. rnb_can_view(job): admin, assigned, or leader of the job's team.
+-- rnb_can_work(job): admin, or can_view and not yet submitted (submitted jobs are locked for non-admins).
+-- rnb_submit keeps the first submitted_at/submitted_by (end of the job's duration).
+-- rnb_create_assignment(date, client, workers[], extra[], team)
