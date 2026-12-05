@@ -240,7 +240,7 @@ export default function Workers() {
             <Field label="טלפון">
               <input type="tel" dir="ltr" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls + ' text-right'} />
             </Field>
-            <Field label={form.id ? 'סיסמה חדשה (השאירו ריק כדי לא לשנות)' : 'סיסמה ראשונית'}>
+            <Field label={form.id ? 'סיסמה חדשה (השאירו ריק כדי לא לשנות)' : 'סיסמה ראשונית (לא חובה עם Gmail)'}>
               <input type="text" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="לפחות 6 תווים" className={inputCls} />
             </Field>
             {form.role === 'team_leader' ? (
@@ -278,7 +278,7 @@ export default function Workers() {
             <button type="submit" disabled={busy} className="h-[56px] rounded-full bg-rose text-white font-bold text-[16px] disabled:opacity-60">
               {busy ? 'שומר…' : form.id ? 'שמירה' : 'הוספת עובד'}
             </button>
-            {!form.id && <p className="text-[13px] text-muted -mt-1">שלחו לעובד את האימייל והסיסמה. הוא יוכל להיכנס מיד.</p>}
+            {!form.id && <p className="text-[13px] text-muted -mt-1">אם זה אימייל של Gmail, העובד יכול להיכנס מיד עם ״כניסה עם Google״ וסיסמה לא חובה. אחרת, שלחו לו את האימייל והסיסמה.</p>}
           </form>
         )}
       </Sheet>
