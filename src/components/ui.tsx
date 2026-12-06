@@ -76,7 +76,7 @@ export function Brand({ big = false }: { big?: boolean }) {
 }
 
 export function TopBar() {
-  const { profile, signOut, isAdmin, canSeeRevenue } = useAuth()
+  const { profile, signOut, isAdmin, isLeader, canSeeRevenue } = useAuth()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -108,6 +108,18 @@ export function TopBar() {
               <Link to="/summary" onClick={() => setOpen(false)} className="w-full h-11 rounded-xl px-3 flex items-center gap-2 hover:bg-paper text-right no-underline text-ink">
                 <Icon name="calendar" size={18} />
                 סיכום חודשי
+              </Link>
+            )}
+            {isLeader && (
+              <Link to="/checkin" onClick={() => setOpen(false)} className="w-full h-11 rounded-xl px-3 flex items-center gap-2 hover:bg-paper text-right no-underline text-ink">
+                <Icon name="edit" size={18} />
+                שאלון יומי
+              </Link>
+            )}
+            {profile?.sees_checkins && (
+              <Link to="/checkins" onClick={() => setOpen(false)} className="w-full h-11 rounded-xl px-3 flex items-center gap-2 hover:bg-paper text-right no-underline text-ink">
+                <Icon name="file" size={18} />
+                שאלונים יומיים
               </Link>
             )}
             {isAdmin && (

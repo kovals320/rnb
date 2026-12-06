@@ -22,6 +22,7 @@ export type Profile = {
   team_id: string | null
   sees_all_revenue: boolean
   notify_start: boolean
+  sees_checkins: boolean
 }
 export type Team = { id: string; name: string; color: string; leader_id: string | null; position: number; active: boolean }
 export const ROLE_LABEL: Record<Role, string> = { admin: 'מנהל', team_leader: 'ראש צוות', worker: 'עובד' }

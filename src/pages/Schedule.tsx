@@ -6,6 +6,7 @@ import { addDays, dayLabel, dayName, longDate, today } from '../lib/dates'
 import { NO_TEAM_COLOR, useTeams } from '../lib/teams'
 import DayRevenue from '../components/DayRevenue'
 import PushPrompt from '../components/PushPrompt'
+import CheckinNudge from '../components/CheckinNudge'
 import { fmtDuration, minutesBetween } from '../lib/duration'
 import { ActionButton, BottomBar, ErrorBox, Eyebrow, Icon, Page, Spinner, StatusPill, Title, TopBar } from '../components/ui'
 
@@ -84,6 +85,7 @@ export default function Schedule() {
       </div>
 
       <PushPrompt />
+      <CheckinNudge date={date} workedToday={!!rows?.some((r) => r.workers.some((w) => w.worker?.id === profile?.id))} />
       {isAdmin && teams.length > 0 && rows && rows.length > 0 && (
         <div className="px-[22px] pt-3 flex gap-2 overflow-x-auto" role="group" aria-label="סינון לפי צוות">
           {[{ id: 'all', name: 'הכל', color: '' }, ...teams, { id: 'none', name: 'ללא צוות', color: NO_TEAM_COLOR }].map((t) => {
