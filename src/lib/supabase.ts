@@ -20,6 +20,7 @@ export type Profile = {
   active: boolean
   schedulable: boolean
   team_id: string | null
+  sees_all_revenue: boolean
 }
 export type Team = { id: string; name: string; color: string; leader_id: string | null; position: number; active: boolean }
 export const ROLE_LABEL: Record<Role, string> = { admin: 'מנהל', team_leader: 'ראש צוות', worker: 'עובד' }

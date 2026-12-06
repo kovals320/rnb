@@ -76,7 +76,7 @@ export function Brand({ big = false }: { big?: boolean }) {
 }
 
 export function TopBar() {
-  const { profile, signOut, isAdmin } = useAuth()
+  const { profile, signOut, isAdmin, canSeeRevenue } = useAuth()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -104,6 +104,12 @@ export function TopBar() {
                 {profile?.email}
               </div>
             </div>
+            {canSeeRevenue && (
+              <Link to="/summary" onClick={() => setOpen(false)} className="w-full h-11 rounded-xl px-3 flex items-center gap-2 hover:bg-paper text-right no-underline text-ink">
+                <Icon name="calendar" size={18} />
+                סיכום חודשי
+              </Link>
+            )}
             {isAdmin && (
               <Link to="/export" onClick={() => setOpen(false)} className="w-full h-11 rounded-xl px-3 flex items-center gap-2 hover:bg-paper text-right no-underline text-ink">
                 <Icon name="download" size={18} />

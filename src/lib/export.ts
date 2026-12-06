@@ -50,10 +50,11 @@ function styleHeader(ws: ExcelJS.Worksheet) {
 }
 
 export async function buildExport(from: string, to: string): Promise<{ file: File; jobs: number }> {
-  const [jobs, { data: clients }, { data: ctasks }] = await Promise.all([
+  const [jobs, { data: clients }, { data: ctasks }, { data: revRows }] = await Promise.all([
     fetchJobs(from, to),
     supabase.from('rnb_clients').select('id,name,address,phone,active').order('name'),
     supabase.from('rnb_client_tasks').select('client_id'),
+    supabase.from('rnb_team_revenue').select('date,amount_gross,vat_rate,team:rnb_teams(name,color)').gte('date', from).lte('date', to).order('date'),
   ])
 
   const wb = new ExcelJS.Workbook()
@@ -110,8 +111,21 @@ export async function buildExport(from: string, to: string): Promise<{ file: Fil
     { header: 'עבודות', key: 'jobs', width: 10 },
     { header: 'הוגשו', key: 'sub', width: 10 },
     { header: 'לא הוגשו', key: 'open', width: 10 },
+    { header: 'הכנסה כולל מע״מ', key: 'gross', width: 16 },
+    { header: 'הכנסה לפני מע״מ', key: 'net', width: 16 },
   ]
+  type RevRow = { date: string; amount_gross: number; vat_rate: number; team: { name: string; color: string } | null }
+  const revs = ((revRows as unknown as RevRow[]) ?? []).map((r) => ({ ...r, gross: Number(r.amount_gross), net: Math.round((Number(r.amount_gross) / (1 + Number(r.vat_rate) / 100)) * 100) / 100 }))
+  const revBy = new Map<string, { gross: number; net: number; color: string | null }>()
+  for (const r of revs) {
+    const k = r.team?.name ?? 'ללא צוות'
+    const e = revBy.get(k) ?? { gross: 0, net: 0, color: r.team?.color ?? null }
+    e.gross += r.gross
+    e.net += r.net
+    revBy.set(k, e)
+  }
   const by = new Map<string, { color: string | null; jobs: number; sub: number }>()
+  for (const [k, e] of revBy) if (!by.has(k)) by.set(k, { color: e.color, jobs: 0, sub: 0 })
   for (const j of jobs) {
     const k = j.team?.name ?? 'ללא צוות'
     const e = by.get(k) ?? { color: j.team?.color ?? null, jobs: 0, sub: 0 }
@@ -120,15 +134,40 @@ export async function buildExport(from: string, to: string): Promise<{ file: Fil
     by.set(k, e)
   }
   for (const [k, e] of [...by.entries()].sort((a, b) => b[1].jobs - a[1].jobs)) {
-    const r = ts.addRow({ team: k, jobs: e.jobs, sub: e.sub, open: e.jobs - e.sub })
+    const r = ts.addRow({ team: k, jobs: e.jobs, sub: e.sub, open: e.jobs - e.sub, gross: revBy.get(k)?.gross ?? 0, net: revBy.get(k)?.net ?? 0 })
     if (e.color) {
       r.getCell('team').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(e.color) } }
       r.getCell('team').font = { bold: true, color: { argb: 'FFFFFFFF' } }
     }
   }
-  const tot = ts.addRow({ team: 'סה״כ', jobs: jobs.length, sub: jobs.filter((j) => j.status === 'submitted').length, open: jobs.filter((j) => j.status !== 'submitted').length })
+  const tot = ts.addRow({ team: 'סה״כ', jobs: jobs.length, sub: jobs.filter((j) => j.status === 'submitted').length, open: jobs.filter((j) => j.status !== 'submitted').length, gross: revs.reduce((a, r) => a + r.gross, 0), net: revs.reduce((a, r) => a + r.net, 0) })
   tot.font = { bold: true }
+  ts.getColumn('gross').numFmt = '₪#,##0.00'
+  ts.getColumn('net').numFmt = '₪#,##0.00'
   styleHeader(ts)
+
+  // Daily revenue
+  const rs = wb.addWorksheet('הכנסות יומיות')
+  rs.columns = [
+    { header: 'תאריך', key: 'date', width: 12 },
+    { header: 'יום', key: 'day', width: 8 },
+    { header: 'צוות', key: 'team', width: 12 },
+    { header: 'כולל מע״מ', key: 'gross', width: 14 },
+    { header: 'לפני מע״מ', key: 'net', width: 14 },
+    { header: 'שיעור מע״מ', key: 'vat', width: 11 },
+  ]
+  for (const r of revs) {
+    const row = rs.addRow({ date: new Date(r.date + 'T00:00:00Z'), day: dayName(r.date), team: r.team?.name ?? '', gross: r.gross, net: r.net, vat: Number(r.vat_rate) / 100 })
+    if (r.team) {
+      row.getCell('team').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(r.team.color) } }
+      row.getCell('team').font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    }
+  }
+  rs.getColumn('date').numFmt = 'dd/mm/yyyy'
+  rs.getColumn('gross').numFmt = '₪#,##0.00'
+  rs.getColumn('net').numFmt = '₪#,##0.00'
+  rs.getColumn('vat').numFmt = '0%'
+  styleHeader(rs)
 
   // Clients
   const cs = wb.addWorksheet('לקוחות')

@@ -85,3 +85,9 @@ create table public.rnb_settings (key text primary key, value text);  -- report_
 -- rnb_can_work(job): admin, or can_view and not yet submitted (submitted jobs are locked for non-admins).
 -- rnb_submit keeps the first submitted_at/submitted_by (end of the job's duration).
 -- rnb_create_assignment(date, client, workers[], extra[], team)
+
+-- Stage 2 (2026-12): revenue
+-- rnb_team_revenue(team_id, date, amount_gross incl. VAT, vat_rate per row, entered_by) unique(team_id, date)
+-- rnb_settings.vat_rate (default 18). rnb_profiles.sees_all_revenue (Dima).
+-- rnb_can_see_revenue(team): admin, sees_all_revenue, or leader of that team. Writes: admins only.
+-- rnb_monthly_summary(from, to): per visible team: submitted jobs, gross, net. rnb_day_team_jobs(date).

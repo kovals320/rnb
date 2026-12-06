@@ -10,10 +10,11 @@ import Clients from './pages/Clients'
 import ClientDetail from './pages/ClientDetail'
 import Workers from './pages/Workers'
 import Export from './pages/Export'
+import Summary from './pages/Summary'
 import InstallPrompt from './components/InstallPrompt'
 
-function Gate({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
-  const { loading, session, profile, isAdmin, signOut } = useAuth()
+function Gate({ children, admin = false, revenue = false }: { children: ReactNode; admin?: boolean; revenue?: boolean }) {
+  const { loading, session, profile, isAdmin, canSeeRevenue, signOut } = useAuth()
   if (loading) return <Spinner />
   if (!session) return <Navigate to="/login" replace />
   if (!profile || !profile.active)
@@ -28,6 +29,7 @@ function Gate({ children, admin = false }: { children: ReactNode; admin?: boolea
       </div>
     )
   if (admin && !isAdmin) return <Navigate to="/" replace />
+  if (revenue && !canSeeRevenue) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -44,6 +46,7 @@ export default function App() {
           <Route path="/clients" element={<Gate admin><Clients /></Gate>} />
           <Route path="/clients/:id" element={<Gate admin><ClientDetail /></Gate>} />
           <Route path="/workers" element={<Gate admin><Workers /></Gate>} />
+          <Route path="/summary" element={<Gate revenue><Summary /></Gate>} />
           <Route path="/export" element={<Gate admin><Export /></Gate>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

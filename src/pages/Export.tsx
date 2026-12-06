@@ -50,7 +50,7 @@ export default function Export() {
       </div>
       <div className="px-[22px] pt-4 flex flex-col gap-5">
         <Title>ייצוא לאקסל</Title>
-        <p className="m-0 text-muted text-[15px]">קובץ אחד עם שלושה גיליונות: כל העבודות בתקופה, סיכום לפי צוות, ורשימת הלקוחות.</p>
+        <p className="m-0 text-muted text-[15px]">קובץ אחד עם ארבעה גיליונות: כל העבודות בתקופה, סיכום לפי צוות כולל הכנסות, הכנסות יומיות, ורשימת הלקוחות.</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="תקופה">
           {PRESETS.map((p) => {
             const on = p.from() === from && p.to() === to

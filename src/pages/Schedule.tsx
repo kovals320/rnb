@@ -4,6 +4,7 @@ import { supabase, errText, type Status } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { addDays, dayLabel, dayName, longDate, today } from '../lib/dates'
 import { NO_TEAM_COLOR, useTeams } from '../lib/teams'
+import DayRevenue from '../components/DayRevenue'
 import { ActionButton, BottomBar, ErrorBox, Eyebrow, Icon, Page, Spinner, StatusPill, Title, TopBar } from '../components/ui'
 
 type Row = {
@@ -17,7 +18,7 @@ type Row = {
 }
 
 export default function Schedule() {
-  const { isAdmin, isLeader, profile } = useAuth()
+  const { isAdmin, isLeader, canSeeRevenue, profile } = useAuth()
   const teams = useTeams()
   const [teamFilter, setTeamFilter] = useState<string>('all')
   const [params, setParams] = useSearchParams()
@@ -137,6 +138,7 @@ export default function Schedule() {
           })
         )}
       </div>
+      {canSeeRevenue && rows !== null && <DayRevenue date={date} />}
       <BottomBar action={isAdmin ? <ActionButton to={`/assign/new?d=${date}`} label="שיבוץ" /> : undefined} />
     </Page>
   )

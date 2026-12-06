@@ -8,6 +8,7 @@ type AuthState = {
   profile: Profile | null
   isAdmin: boolean
   isLeader: boolean
+  canSeeRevenue: boolean
   refresh: () => Promise<void>
   signOut: () => Promise<void>
 }
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     isAdmin: !!profile && profile.active && profile.role === 'admin',
     isLeader: !!profile && profile.active && profile.role === 'team_leader',
+    canSeeRevenue: !!profile && profile.active && (profile.role !== 'worker' || profile.sees_all_revenue),
     refresh: () => loadProfile(session),
     signOut: async () => {
       await supabase.auth.signOut()
