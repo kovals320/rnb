@@ -70,6 +70,8 @@ Deno.serve(async (req) => {
         team_id: body.team_id || null,
         active,
         schedulable: active && (body.schedulable === undefined ? true : !!body.schedulable),
+        // Only logins created here may later get a password from an admin; existing accounts may belong to other apps.
+        managed_login: created,
       });
       if (pe) return json({ error: pe.message }, 400);
       return json({ id: user!.id, created, existing_account: !created });
@@ -79,8 +81,9 @@ Deno.serve(async (req) => {
       const id = String(body.user_id || "");
       const password = String(body.password || "");
       if (password.length < 6) return json({ error: "סיסמה חייבת להכיל לפחות 6 תווים" }, 400);
-      const { data: p } = await admin.from("rnb_profiles").select("id").eq("id", id).maybeSingle();
+      const { data: p } = await admin.from("rnb_profiles").select("id, managed_login").eq("id", id).maybeSingle();
       if (!p) return json({ error: "not an rnb member" }, 404);
+      if (!p.managed_login) return json({ error: "לחשבון הזה אי אפשר לקבוע סיסמה מהאפליקציה (הוא משמש גם מערכות אחרות). כניסה עם Google או איפוס סיסמה רגיל." }, 403);
       const { error } = await admin.auth.admin.updateUserById(id, { password });
       if (error) return json({ error: error.message }, 400);
       return json({ ok: true });

@@ -107,3 +107,9 @@ create table public.rnb_settings (key text primary key, value text);  -- report_
 -- pg_cron 'rnb-checkin' (0 14-17 * * 0-4 UTC) → edge function rnb-checkin-cron, which acts at 17:00 (ask) / 19:00 (remind) Israel time,
 -- only for active team leaders assigned to a job that day, skipping Fri/Sat, chag days, their eves, Yom HaZikaron and Yom HaAtzma'ut (@hebcal/core, Israel).
 -- rnb_checkin_sends(date, kind) dedups and logs each run.
+
+-- ── Security hardening (Dec 2026) ──────────────────────────────────────
+-- rnb_clients / rnb_client_tasks: readable only via rnb_can_see_client(c) (admin, or a job with that client the user can view).
+-- rnb_profiles.managed_login: rnb-admin set_password works only for logins it created (accounts may be shared with other apps).
+-- rnb_profiles_guard trigger: id, email, managed_login, sees_checkins, notify_start, sees_all_revenue change only server-side.
+-- All rnb_* functions/tables revoked from anon; rnb_notify / rnb_checkin_targets service_role only.
