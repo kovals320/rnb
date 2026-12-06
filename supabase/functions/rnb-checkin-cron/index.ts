@@ -1,5 +1,5 @@
 // Daily team-leader check-in: 17:00 ask, 19:00 reminder to those who haven't answered (Israel time).
-// Called hourly by pg_cron with x-rnb-secret. Skips Fri/Sat, Jewish holidays (Israel) and their eves, Yom HaAtzma'ut.
+// Called hourly by pg_cron with x-rnb-secret. Skips Fri/Sat, Jewish holidays (Israel) and their eves, Yom HaZikaron, Yom HaAtzma'ut.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { HDate, HebrewCalendar, flags } from 'npm:@hebcal/core@5'
 
@@ -19,7 +19,7 @@ export function restReason(iso: string): string | null {
   const today = holidays(iso)
   const chag = today.find((e) => e.getFlags() & flags.CHAG)
   if (chag) return chag.render('he')
-  const atz = today.find((e) => e.getDesc().startsWith("Yom HaAtzma'ut"))
+  const atz = today.find((e) => e.getDesc().startsWith("Yom HaAtzma'ut") || e.getDesc().startsWith('Yom HaZikaron'))
   if (atz) return atz.render('he')
   const [y, m, d] = iso.split('-').map(Number)
   const t = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
