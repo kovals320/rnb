@@ -4,6 +4,7 @@ import { netOf } from './money'
 
 export type SumRow = { team_id: string | null; team_name: string; color: string; jobs_submitted: number; gross: number; net: number; timed_jobs?: number; avg_minutes?: number | null }
 export type RevRow = { team_id: string; date: string; amount_gross: number; vat_rate: number }
+export type HrsRow = { team_id: string; date: string; timed_jobs: number; work_minutes: number }
 
 const INK = '#2A2320'
 const MUTED = '#6B5F57'
@@ -125,10 +126,11 @@ function dailyStack(days: string[], teams: SumRow[], rev: RevRow[], title: strin
   return toPng(c)
 }
 
-export async function buildSummaryExport(month: string, monthLabel: string, rows: SumRow[], rev: RevRow[]): Promise<File> {
+export async function buildSummaryExport(month: string, monthLabel: string, rows: SumRow[], rev: RevRow[], hrs: HrsRow[] = []): Promise<File> {
   await document.fonts.ready
   const teams = rows.filter((r) => r.team_id)
   const days = [...new Set(rev.map((r) => r.date))].sort()
+  const allDays = [...new Set([...days, ...hrs.map((h) => h.date)])].sort()
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Rose&Bloom'
 
@@ -181,12 +183,15 @@ export async function buildSummaryExport(month: string, monthLabel: string, rows
   ds.columns = [{ header: 'תאריך', key: 'date', width: 12 }, ...teams.flatMap((t) => [
     { header: `${t.team_name} כולל מע״מ`, key: `g_${t.team_id}`, width: 16 },
     { header: `${t.team_name} לפני מע״מ`, key: `n_${t.team_id}`, width: 16 },
+    { header: `${t.team_name} שעות נטו`, key: `h_${t.team_id}`, width: 14 },
   ]), { header: 'סה״כ כולל מע״מ', key: 'tg', width: 16 }, { header: 'סה״כ לפני מע״מ', key: 'tn', width: 16 }]
-  for (const d of days) {
+  for (const d of allDays) {
     const o: Record<string, unknown> = { date: new Date(d + 'T00:00:00Z') }
     let tg = 0, tn = 0
     for (const t of teams) {
       const x = rev.find((v) => v.date === d && v.team_id === t.team_id)
+      const h = hrs.find((v) => v.date === d && v.team_id === t.team_id)
+      if (h) o[`h_${t.team_id}`] = Math.round((h.work_minutes / 60) * 100) / 100
       if (x) {
         const n = netOf(x.amount_gross, x.vat_rate)
         o[`g_${t.team_id}`] = x.amount_gross
@@ -200,7 +205,7 @@ export async function buildSummaryExport(month: string, monthLabel: string, rows
     ds.addRow(o)
   }
   ds.getColumn('date').numFmt = 'dd/mm/yyyy'
-  ds.columns.forEach((c, i) => i > 0 && (c.numFmt = '₪#,##0.00'))
+  ds.columns.forEach((c, i) => i > 0 && (c.numFmt = String(c.key).startsWith('h_') ? '0.00' : '₪#,##0.00'))
   const h1 = ds.getRow(1)
   h1.font = { bold: true, color: { argb: 'FFFFFFFF' } }
   h1.eachCell((c) => (c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2A2320' } }))

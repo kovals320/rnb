@@ -4,10 +4,11 @@ import { supabase, errText } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useTeams } from '../lib/teams'
 import { ils, ils2, netOf } from '../lib/money'
+import { fmtDuration } from '../lib/duration'
 import { ErrorBox, Icon } from './ui'
 
 type Rev = { team_id: string; amount_gross: number; vat_rate: number }
-type DayJobs = { team_id: string; jobs_submitted: number; jobs_total: number }
+type DayJobs = { team_id: string; jobs_submitted: number; jobs_total: number; timed_jobs: number; work_minutes: number }
 
 // Daily revenue per team, under the daily schedule.
 // Managers enter amounts (including VAT); team leaders see their own team; "sees all" users see every team.
@@ -34,7 +35,7 @@ export default function DayRevenue({ date }: { date: string }) {
     ;((r as Rev[]) ?? []).forEach((x) => (m[x.team_id] = { ...x, amount_gross: Number(x.amount_gross), vat_rate: Number(x.vat_rate) }))
     setRev(m)
     const jm: Record<string, DayJobs> = {}
-    ;((j as DayJobs[]) ?? []).forEach((x) => (jm[x.team_id] = x))
+    ;((j as DayJobs[]) ?? []).forEach((x) => (jm[x.team_id] = { ...x, work_minutes: Number(x.work_minutes), timed_jobs: Number(x.timed_jobs) }))
     setJobs(jm)
     if (s?.value) setVat(Number(s.value))
     setDraft({})
@@ -70,12 +71,13 @@ export default function DayRevenue({ date }: { date: string }) {
 
   if (visible.length === 0) return null
   const total = visible.reduce((a, t) => a + (rev[t.id]?.amount_gross ?? 0), 0)
+  const totalMin = visible.reduce((a, t) => a + (jobs[t.id]?.work_minutes ?? 0), 0)
   const totalNet = visible.reduce((a, t) => a + (rev[t.id] ? netOf(rev[t.id].amount_gross, rev[t.id].vat_rate) : 0), 0)
 
   return (
     <section className="mx-[22px] mt-6 rounded-[18px] border border-line bg-white px-4 pt-3.5 pb-2" aria-label="הכנסות היום">
       <div className="flex items-baseline justify-between">
-        <h2 className="m-0 font-serif text-[20px] font-bold">הכנסות היום</h2>
+        <h2 className="m-0 font-serif text-[20px] font-bold">הכנסות ושעות היום</h2>
         <Link to={`/summary?m=${date.slice(0, 7)}`} className="text-[14px] font-semibold text-rose flex items-center gap-1 min-h-10 no-underline">
           סיכום חודשי
           <Icon name="next" size={16} />
@@ -97,6 +99,7 @@ export default function DayRevenue({ date }: { date: string }) {
                   צוות {t.name}
                 </div>
                 <div className="text-[13px] text-muted">{j ? `${j.jobs_submitted} מתוך ${j.jobs_total} עבודות הוגשו` : 'אין עבודות היום'}</div>
+                {j && j.timed_jobs > 0 && <div className="text-[13px]">שעות עבודה נטו: <b>{fmtDuration(j.work_minutes)}</b>{j.timed_jobs < j.jobs_submitted && <span className="text-muted"> · {j.timed_jobs} נמדדו</span>}</div>}
               </div>
               {isAdmin ? (
                 <div className="w-[132px] shrink-0">
@@ -132,7 +135,10 @@ export default function DayRevenue({ date }: { date: string }) {
       </div>
       {visible.length > 1 && (
         <div className="flex items-center justify-between pt-2.5 pb-1.5 border-t border-line mt-1">
-          <span className="font-bold">סה״כ היום</span>
+          <span>
+            <span className="font-bold">סה״כ היום</span>
+            {totalMin > 0 && <span className="block text-[13px]">שעות נטו: <b>{fmtDuration(totalMin)}</b></span>}
+          </span>
           <span className="text-left">
             <span className="font-bold text-[17px]">{ils(total)}</span>
             <span className="block text-[12px] text-muted">לפני מע״מ {ils(totalNet)}</span>
