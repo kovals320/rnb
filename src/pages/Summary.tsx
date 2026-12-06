@@ -4,9 +4,10 @@ import { supabase, errText } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { ils, netOf } from '../lib/money'
 import { downloadFile } from '../lib/files'
+import { fmtDuration } from '../lib/duration'
 import { BackLink, ErrorBox, Eyebrow, Icon, Page, Spinner, Title } from '../components/ui'
 
-type Row = { team_id: string | null; team_name: string; color: string; jobs_submitted: number; gross: number; net: number; days_with_revenue: number }
+type Row = { team_id: string | null; team_name: string; color: string; jobs_submitted: number; gross: number; net: number; days_with_revenue: number; timed_jobs: number; avg_minutes: number | null }
 type Rev = { team_id: string; date: string; amount_gross: number; vat_rate: number }
 
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר']
@@ -66,6 +67,7 @@ export default function Summary() {
     setExporting(false)
   }
 
+  const totalTimed = teamRows.reduce((a, r) => a + r.timed_jobs, 0)
   return (
     <Page bottom={false}>
       <div className="px-[22px] pt-5">
@@ -110,6 +112,10 @@ export default function Summary() {
                   <Stat label="לפני מע״מ" value={ils(r.net)} />
                   <Stat label="ממוצע לעבודה" value={r.jobs_submitted ? ils(r.net / r.jobs_submitted) : '—'} hint="לפני מע״מ" />
                 </div>
+                <div className="mt-2.5 pt-2.5 border-t border-line-soft text-[14px] flex justify-between">
+                  <span className="text-muted">זמן עבודה ממוצע</span>
+                  <span><b>{fmtDuration(r.avg_minutes)}</b>{r.timed_jobs > 0 && <span className="text-muted"> · {r.timed_jobs} נמדדו</span>}</span>
+                </div>
               </div>
             ))}
             {teamRows.length > 1 && (
@@ -122,6 +128,10 @@ export default function Summary() {
                   <Stat dark label="כולל מע״מ" value={ils(total.gross)} strong />
                   <Stat dark label="לפני מע״מ" value={ils(total.net)} />
                   <Stat dark label="ממוצע לעבודה" value={total.jobs ? ils(total.net / total.jobs) : '—'} hint="לפני מע״מ" />
+                </div>
+                <div className="mt-2.5 pt-2.5 border-t border-white/15 text-[14px] flex justify-between">
+                  <span className="opacity-75">זמן עבודה ממוצע</span>
+                  <span><b>{fmtDuration(totalTimed ? teamRows.reduce((a, r) => a + (r.avg_minutes ?? 0) * r.timed_jobs, 0) / totalTimed : null)}</b>{totalTimed > 0 && <span className="opacity-75"> · {totalTimed} נמדדו</span>}</span>
                 </div>
               </div>
             )}

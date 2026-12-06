@@ -5,12 +5,16 @@ import { useAuth } from '../lib/auth'
 import { addDays, dayLabel, dayName, longDate, today } from '../lib/dates'
 import { NO_TEAM_COLOR, useTeams } from '../lib/teams'
 import DayRevenue from '../components/DayRevenue'
+import PushPrompt from '../components/PushPrompt'
+import { fmtDuration, minutesBetween } from '../lib/duration'
 import { ActionButton, BottomBar, ErrorBox, Eyebrow, Icon, Page, Spinner, StatusPill, Title, TopBar } from '../components/ui'
 
 type Row = {
   id: string
   status: Status
   created_at: string
+  started_at: string | null
+  submitted_at: string | null
   client: { id: string; name: string; address: string | null } | null
   team: { id: string; name: string; color: string } | null
   workers: { worker: { id: string; display_name: string } | null }[]
@@ -31,7 +35,7 @@ export default function Schedule() {
     setError('')
     const { data, error } = await supabase
       .from('rnb_assignments')
-      .select('id,status,created_at,client:rnb_clients(id,name,address),team:rnb_teams(id,name,color),workers:rnb_assignment_workers(worker:rnb_profiles(id,display_name)),tasks:rnb_assignment_tasks(kind,done)')
+      .select('id,status,created_at,started_at,submitted_at,client:rnb_clients(id,name,address),team:rnb_teams(id,name,color),workers:rnb_assignment_workers(worker:rnb_profiles(id,display_name)),tasks:rnb_assignment_tasks(kind,done)')
       .eq('date', date)
       .order('created_at')
     if (error) setError(errText(error))
@@ -79,6 +83,7 @@ export default function Schedule() {
         </div>
       </div>
 
+      <PushPrompt />
       {isAdmin && teams.length > 0 && rows && rows.length > 0 && (
         <div className="px-[22px] pt-3 flex gap-2 overflow-x-auto" role="group" aria-label="סינון לפי צוות">
           {[{ id: 'all', name: 'הכל', color: '' }, ...teams, { id: 'none', name: 'ללא צוות', color: NO_TEAM_COLOR }].map((t) => {
@@ -131,6 +136,8 @@ export default function Schedule() {
                     {names.join(' · ') || <span className="text-muted">לא שובצו עובדים</span>}
                     {extra.length > 0 && <span className="text-rose font-semibold"> · +{extra.length} {extra.length === 1 ? 'משימה נוספת' : 'משימות נוספות'}</span>}
                     {fixed.length === 0 && extra.length === 0 && <span className="text-muted"> · אין משימות</span>}
+                    {profile?.role !== 'worker' && r.status === 'submitted' && minutesBetween(r.started_at, r.submitted_at) != null && <span className="text-muted"> · {fmtDuration(minutesBetween(r.started_at, r.submitted_at))}</span>}
+                    {r.status !== 'submitted' && r.started_at && <span className="text-sage-dark font-semibold"> · בעבודה</span>}
                   </div>
                 </div>
               </Link>

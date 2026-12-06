@@ -91,3 +91,12 @@ create table public.rnb_settings (key text primary key, value text);  -- report_
 -- rnb_settings.vat_rate (default 18). rnb_profiles.sees_all_revenue (Dima).
 -- rnb_can_see_revenue(team): admin, sees_all_revenue, or leader of that team. Writes: admins only.
 -- rnb_monthly_summary(from, to): per visible team: submitted jobs, gross, net. rnb_day_team_jobs(date).
+
+-- ── Stage 3: start button, duration, push ──────────────────────────────
+-- rnb_assignments.started_at / started_by; rnb_profiles.notify_start (who gets "team started" pushes).
+-- rnb_can_start(a): admin, assigned team leader, or any assigned worker when no team leader is on the job.
+-- rnb_start(a): sets started_at once, status pending→in_progress, then rnb_notify(notify_start users).
+-- rnb_set_task_done / rnb_submit raise 'not started' while started_at is null (unless already submitted).
+-- rnb_monthly_summary also returns timed_jobs, avg_minutes (submitted_at − started_at).
+-- rnb_push_subs (own rows only). rnb_secrets (no policies: push_secret, vapid keys).
+-- rnb_notify(users[], title, body, url): pg_net → edge function rnb-push (x-rnb-secret header).

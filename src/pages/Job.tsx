@@ -4,6 +4,7 @@ import { supabase, errText, PHOTO_BUCKET, type AssignmentTask, type Photo, type 
 import { useAuth } from '../lib/auth'
 import { dayName, shortDate, today } from '../lib/dates'
 import { compressImage, downloadFile } from '../lib/files'
+import { clock, fmtDuration, minutesBetween } from '../lib/duration'
 import { BackLink, ErrorBox, Eyebrow, H2, Icon, Page, Spinner, StatusPill, Title, mapsHref } from '../components/ui'
 
 type Job = {
@@ -12,8 +13,10 @@ type Job = {
   status: Status
   notes: string | null
   submitted_at: string | null
+  started_at: string | null
+  starter: { display_name: string } | null
   client: { id: string; name: string; address: string | null; phone: string | null } | null
-  workers: { worker: { id: string; display_name: string } | null }[]
+  workers: { worker: { id: string; display_name: string; role: string } | null }[]
   tasks: AssignmentTask[]
   photos: Photo[]
   submitter: { display_name: string } | null
@@ -34,13 +37,14 @@ export default function JobPage() {
   const [phase, setPhase] = useState<'idle' | 'building' | 'ready'>('idle')
   const [pdf, setPdf] = useState<File | null>(null)
   const [reportPhone, setReportPhone] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
   const noteTimer = useRef<number | undefined>(undefined)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('rnb_assignments')
-      .select('id,date,status,notes,submitted_at,client:rnb_clients(id,name,address,phone),workers:rnb_assignment_workers(worker:rnb_profiles(id,display_name)),tasks:rnb_assignment_tasks(*),photos:rnb_assignment_photos(*),submitter:rnb_profiles!rnb_assignments_submitted_by_fkey(display_name),team:rnb_teams(name,color)')
+      .select('id,date,status,notes,submitted_at,started_at,starter:rnb_profiles!rnb_assignments_started_by_fkey(display_name),client:rnb_clients(id,name,address,phone),workers:rnb_assignment_workers(worker:rnb_profiles(id,display_name,role)),tasks:rnb_assignment_tasks(*),photos:rnb_assignment_photos(*),submitter:rnb_profiles!rnb_assignments_submitted_by_fkey(display_name),team:rnb_teams(name,color)')
       .eq('id', id!)
       .maybeSingle()
     if (error) return setError(errText(error))
@@ -83,13 +87,28 @@ export default function JobPage() {
   const extra = job.tasks.filter((t) => t.kind === 'extra').sort((a, b) => a.position - b.position)
   const all = [...fixed, ...extra]
   const done = all.filter((t) => t.done).length
-  const workers = job.workers.map((w) => w.worker).filter(Boolean) as { id: string; display_name: string }[]
+  const workers = job.workers.map((w) => w.worker).filter(Boolean) as { id: string; display_name: string; role: string }[]
   const backTo = job.date === today() ? '/' : `/?d=${job.date}`
   // After submission the job is locked; only managers can still change it.
   const locked = job.status === 'submitted' && !isAdmin
+  // Nothing can be checked off until the team leader presses "start".
+  const notStarted = !job.started_at && job.status !== 'submitted'
+  const hasLeader = workers.some((w) => w.role === 'team_leader')
+  const canStart = isAdmin || profile?.role === 'team_leader' || !hasLeader
+  const duration = minutesBetween(job.started_at, job.submitted_at)
+  const seesDuration = profile?.role !== 'worker'
+
+  async function start() {
+    setError('')
+    setStarting(true)
+    const { data, error } = await supabase.rpc('rnb_start', { p_assignment: job!.id })
+    setStarting(false)
+    if (error) return setError('לא הצלחנו להתחיל: ' + errText(error))
+    setJob((j) => j && { ...j, started_at: data as string, status: j.status === 'pending' ? 'in_progress' : j.status, starter: { display_name: profile?.display_name ?? '' } })
+  }
 
   async function toggle(t: AssignmentTask) {
-    if (locked) return
+    if (locked || notStarted) return
     const v = !t.done
     setJob((j) => j && { ...j, status: j.status === 'pending' && v ? 'in_progress' : j.status, tasks: j.tasks.map((x) => (x.id === t.id ? { ...x, done: v } : x)) })
     const { error } = await supabase.rpc('rnb_set_task_done', { p_task: t.id, p_done: v })
@@ -256,6 +275,25 @@ export default function JobPage() {
         )}
       </div>
 
+      {notStarted ? (
+        <div className="px-[22px] pt-5">
+          {canStart ? (
+            <button onClick={start} disabled={starting} className="w-full h-[58px] rounded-full bg-sage text-white font-bold text-[17px] flex items-center justify-center gap-2.5 disabled:opacity-60">
+              <Icon name="next" size={20} stroke={2.4} />
+              {starting ? 'מתחיל…' : 'התחלת עבודה'}
+            </button>
+          ) : (
+            <div className="rounded-2xl bg-sand px-4 py-3 text-[15px] text-muted">ממתינים שראש הצוות ילחץ "התחלת עבודה". אחרי זה אפשר לסמן משימות.</div>
+          )}
+        </div>
+      ) : job.started_at ? (
+        <div className="px-[22px] pt-4 text-[14px] text-muted flex flex-wrap gap-x-1.5">
+          <span>התחלה {clock(job.started_at)}{job.starter ? ` · ${job.starter.display_name.split(' ')[0]}` : ''}</span>
+          {job.submitted_at && <span>· סיום {clock(job.submitted_at)}</span>}
+          {seesDuration && duration != null && <span className="font-bold text-ink">· משך {fmtDuration(duration)}</span>}
+        </div>
+      ) : null}
+
       {job.status === 'submitted' && (
         <div className="px-[22px] pt-4">
           <div className="rounded-2xl bg-sage-soft text-sage-dark px-4 py-3 text-[15px] flex items-center gap-2">
@@ -277,7 +315,7 @@ export default function JobPage() {
             <H2>משימות קבועות</H2>
           </div>
           {fixed.map((t, i) => (
-            <TaskRow key={t.id} t={t} last={i === fixed.length - 1} disabled={locked} onToggle={() => toggle(t)} />
+            <TaskRow key={t.id} t={t} last={i === fixed.length - 1} disabled={locked || notStarted} onToggle={() => toggle(t)} />
           ))}
         </div>
       )}
@@ -286,7 +324,7 @@ export default function JobPage() {
         <div className="mx-[22px] mt-5 bg-rose-soft rounded-[18px] px-4 py-3.5">
           <h2 className="m-0 mb-1 font-serif text-[20px] font-bold text-rose-dark">נוסף לביקור הזה</h2>
           {extra.map((t) => (
-            <TaskRow key={t.id} t={t} last tone="rose" disabled={locked} onToggle={() => toggle(t)} />
+            <TaskRow key={t.id} t={t} last tone="rose" disabled={locked || notStarted} onToggle={() => toggle(t)} />
           ))}
         </div>
       )}
@@ -347,14 +385,14 @@ export default function JobPage() {
           </>
         ) : (
           <>
-            <button onClick={finish} disabled={phase === 'building' || uploading > 0} className="h-[58px] rounded-full bg-ink text-paper font-bold text-[16px] flex items-center justify-center gap-2.5 disabled:opacity-60">
+            <button onClick={finish} disabled={phase === 'building' || uploading > 0 || notStarted} className="h-[58px] rounded-full bg-ink text-paper font-bold text-[16px] flex items-center justify-center gap-2.5 disabled:opacity-60">
               <Icon name="whatsapp" />
               {phase === 'building' ? 'מכין את הדו״ח…' : locked ? 'שליחת הדו״ח שוב בוואטסאפ' : job.status === 'submitted' ? 'שליחת דו״ח מעודכן בוואטסאפ' : 'סיום ושליחת דו״ח בוואטסאפ'}
             </button>
             <div className="text-center text-[13px] text-muted">
               {job.status === 'submitted' && job.submitted_at
                 ? `הוגש ${job.submitter ? 'על ידי ' + job.submitter.display_name + ' ' : ''}ב-${new Date(job.submitted_at).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
-                : 'הדו״ח יופק כ-PDF למנהל והעבודה תסומן כהוגשה'}
+                : notStarted ? 'אפשר לסיים רק אחרי התחלת עבודה' : 'הדו״ח יופק כ-PDF למנהל והעבודה תסומן כהוגשה'}
             </div>
           </>
         )}

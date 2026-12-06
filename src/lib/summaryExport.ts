@@ -2,7 +2,7 @@
 import ExcelJS from 'exceljs'
 import { netOf } from './money'
 
-export type SumRow = { team_id: string | null; team_name: string; color: string; jobs_submitted: number; gross: number; net: number }
+export type SumRow = { team_id: string | null; team_name: string; color: string; jobs_submitted: number; gross: number; net: number; timed_jobs?: number; avg_minutes?: number | null }
 export type RevRow = { team_id: string; date: string; amount_gross: number; vat_rate: number }
 
 const INK = '#2A2320'
@@ -133,18 +133,18 @@ export async function buildSummaryExport(month: string, monthLabel: string, rows
   wb.creator = 'Rose&Bloom'
 
   const ws = wb.addWorksheet('סיכום חודשי', { views: [{ rightToLeft: true, showGridLines: false }] })
-  ws.columns = [{ width: 18 }, { width: 14 }, { width: 17 }, { width: 17 }, { width: 18 }]
+  ws.columns = [{ width: 18 }, { width: 14 }, { width: 17 }, { width: 17 }, { width: 18 }, { width: 16 }]
   ws.mergeCells('A1:E1')
   ws.getCell('A1').value = `סיכום חודשי · ${monthLabel}`
   ws.getCell('A1').font = { bold: true, size: 16 }
   const head = ws.getRow(3)
-  head.values = ['צוות', 'עבודות שהוגשו', 'הכנסה כולל מע״מ', 'הכנסה לפני מע״מ', 'ממוצע לעבודה (לפני מע״מ)']
+  head.values = ['צוות', 'עבודות שהוגשו', 'הכנסה כולל מע״מ', 'הכנסה לפני מע״מ', 'ממוצע לעבודה (לפני מע״מ)', 'זמן עבודה ממוצע (דק׳)']
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
   head.eachCell((c) => (c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2A2320' } }))
   let r = 4
   for (const t of teams) {
     const row = ws.getRow(r++)
-    row.values = [`צוות ${t.team_name}`, t.jobs_submitted, t.gross, t.net, t.jobs_submitted ? t.net / t.jobs_submitted : null]
+    row.values = [`צוות ${t.team_name}`, t.jobs_submitted, t.gross, t.net, t.jobs_submitted ? t.net / t.jobs_submitted : null, t.avg_minutes != null ? Math.round(Number(t.avg_minutes)) : null]
     row.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + t.color.slice(1).toUpperCase() } }
     row.getCell(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }
   }

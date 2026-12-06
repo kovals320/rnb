@@ -1,10 +1,11 @@
+import { fmtDuration, minutesBetween } from '../lib/duration'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errText, type Client, type ClientTask, type Status } from '../lib/supabase'
 import { shortDate } from '../lib/dates'
 import { BackLink, ErrorBox, Field, H2, Icon, Page, Spinner, StatusPill, Title, Toggle, inputCls, mapsHref, telHref } from '../components/ui'
 
-type Visit = { id: string; date: string; status: Status; workers: { worker_id: string }[] }
+type Visit = { id: string; date: string; status: Status; started_at: string | null; submitted_at: string | null; workers: { worker_id: string }[] }
 
 export default function ClientDetail() {
   const { id } = useParams()
@@ -19,14 +20,19 @@ export default function ClientDetail() {
   const [editTask, setEditTask] = useState<{ id: string; title: string } | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [avg, setAvg] = useState<{ min: number; n: number } | null>(null)
 
   const load = useCallback(async () => {
     if (isNew) return
     const [{ data: c, error }, { data: t }, { data: v }] = await Promise.all([
       supabase.from('rnb_clients').select('*').eq('id', id!).single(),
       supabase.from('rnb_client_tasks').select('*').eq('client_id', id!).order('position'),
-      supabase.from('rnb_assignments').select('id,date,status,workers:rnb_assignment_workers(worker_id)').eq('client_id', id!).order('date', { ascending: false }).limit(8),
+      supabase.from('rnb_assignments').select('id,date,status,started_at,submitted_at,workers:rnb_assignment_workers(worker_id)').eq('client_id', id!).order('date', { ascending: false }).limit(8),
     ])
+    supabase.from('rnb_assignments').select('started_at,submitted_at').eq('client_id', id!).eq('status', 'submitted').not('started_at', 'is', null).then(({ data }) => {
+      const ms = (data ?? []).map((r) => minutesBetween(r.started_at, r.submitted_at)).filter((m): m is number => m != null)
+      setAvg(ms.length ? { min: ms.reduce((a, b) => a + b, 0) / ms.length, n: ms.length } : null)
+    })
     if (error) return setError(errText(error))
     setClient(c as Client)
     setForm({ name: c.name, phone: c.phone ?? '', address: c.address ?? '' })
@@ -244,6 +250,11 @@ export default function ClientDetail() {
 
           <section className="px-[22px] pt-8 pb-10">
             <H2>ביקורים אחרונים</H2>
+            {avg && (
+              <p className="mt-1 mb-0 text-[15px]">
+                זמן עבודה ממוצע: <b>{fmtDuration(avg.min)}</b> <span className="text-muted">· מתוך {avg.n} ביקורים שנמדדו</span>
+              </p>
+            )}
             {visits.length === 0 ? (
               <p className="text-muted mt-2">עדיין אין ביקורים</p>
             ) : (
@@ -252,6 +263,7 @@ export default function ClientDetail() {
                   <Link key={v.id} to={`/job/${v.id}`} className="flex items-center justify-between min-h-[52px] border-b border-line-soft last:border-b-0 no-underline text-ink">
                     <span className="text-[16px]">
                       {shortDate(v.date)} · {v.workers.length} עובדים
+                      {minutesBetween(v.started_at, v.submitted_at) != null && <span className="text-muted"> · {fmtDuration(minutesBetween(v.started_at, v.submitted_at))}</span>}
                     </span>
                     <StatusPill status={v.status} />
                   </Link>
