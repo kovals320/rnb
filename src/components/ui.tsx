@@ -116,6 +116,18 @@ export function TopBar() {
                 ייצוא לאקסל
               </Link>
             )}
+            {/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches && (
+              <button
+                onClick={() => {
+                  setOpen(false)
+                  window.dispatchEvent(new Event('rnb-install-open'))
+                }}
+                className="w-full h-11 rounded-xl px-3 flex items-center gap-2 hover:bg-paper text-right"
+              >
+                <Icon name="download" size={18} />
+                התקנת האפליקציה
+              </button>
+            )}
             <button onClick={() => signOut()} className="w-full h-11 rounded-xl px-3 flex items-center gap-2 hover:bg-paper text-right">
               <Icon name="logout" size={18} />
               יציאה

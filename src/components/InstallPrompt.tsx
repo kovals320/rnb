@@ -32,6 +32,11 @@ const isStandalone = () => window.matchMedia('(display-mode: standalone)').match
 const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(ua)
 const isIOSSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|GSA/.test(ua)
 
+// Lets the menu open the prompt on demand (ignores the snooze).
+const OPEN_INSTALL = 'rnb-install-open' // dispatched by the TopBar menu
+const isAndroid = /Android/i.test(ua)
+const chromeIntent = () => `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`
+
 let deferred: BIPEvent | null = null
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault()
@@ -39,23 +44,36 @@ window.addEventListener('beforeinstallprompt', (e) => {
 })
 
 export default function InstallPrompt() {
-  const [mode, setMode] = useState<'none' | 'android' | 'ios' | 'ios-other'>('none')
+  const [mode, setMode] = useState<'none' | 'android' | 'android-manual' | 'inapp' | 'ios' | 'ios-other'>('none')
   const [steps, setSteps] = useState(false)
 
   useEffect(() => {
-    if (!isMobile || isStandalone() || isInApp || snoozed()) return
+    const open = () => setMode(isInApp ? 'inapp' : isIOS ? (isIOSSafari ? 'ios' : 'ios-other') : deferred ? 'android' : 'android-manual')
+    window.addEventListener(OPEN_INSTALL, open)
+    return () => window.removeEventListener(OPEN_INSTALL, open)
+  }, [])
+
+  useEffect(() => {
+    if (!isMobile || isStandalone() || snoozed()) return
+    if (isInApp) {
+      const t = setTimeout(() => setMode('inapp'), 1500)
+      return () => clearTimeout(t)
+    }
     if (isIOS) {
       const t = setTimeout(() => setMode(isIOSSafari ? 'ios' : 'ios-other'), 1500)
       return () => clearTimeout(t)
     }
     const show = () => deferred && setMode('android')
     show()
+    // Chrome didn't offer an install prompt (yet): fall back to manual steps.
+    const t = setTimeout(() => setMode((m) => (m === 'none' && !deferred ? 'android-manual' : m)), 4000)
     window.addEventListener('beforeinstallprompt', show)
     const done = () => setMode('none')
     window.addEventListener('appinstalled', done)
     return () => {
       window.removeEventListener('beforeinstallprompt', show)
       window.removeEventListener('appinstalled', done)
+      clearTimeout(t)
     }
   }, [])
 
@@ -97,6 +115,50 @@ export default function InstallPrompt() {
             <button onClick={close} className="h-12 px-4 rounded-full border border-[#5A4F49] font-semibold">
               לא עכשיו
             </button>
+          </div>
+        )}
+
+        {mode === 'android-manual' && (
+          <div className="mt-3.5 text-[15px]">
+            <ol className="flex flex-col gap-2.5 list-none p-0 m-0">
+              <li className="flex items-center gap-2.5">
+                <Num n={1} />
+                <span className="flex-1">
+                  בכרום, לחצו על <b>⋮</b> (שלוש נקודות) למעלה
+                </span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Num n={2} />
+                <span className="flex-1">
+                  בחרו <b>״התקנת אפליקציה״</b> או <b>״הוספה למסך הבית״</b>
+                </span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Num n={3} />
+                <span className="flex-1">
+                  אשרו <b>״התקנה״</b>
+                </span>
+              </li>
+            </ol>
+            <button onClick={close} className="mt-3 w-full h-11 rounded-full border border-[#5A4F49] font-semibold">
+              הבנתי
+            </button>
+          </div>
+        )}
+
+        {mode === 'inapp' && (
+          <div className="mt-3 text-[14px] text-[#D9D0C7]">
+            הדפדפן הפנימי של האפליקציה הזו לא יכול להתקין. פתחו את הקישור ב{isIOS ? '-Safari' : 'כרום'} ומשם התקינו.
+            <div className="flex gap-2 mt-3">
+              {isAndroid && (
+                <a href={chromeIntent()} className="flex-1 h-11 rounded-full bg-rose text-white font-bold flex items-center justify-center no-underline">
+                  פתיחה בכרום
+                </a>
+              )}
+              <button onClick={close} className="flex-1 h-11 rounded-full border border-[#5A4F49] font-semibold text-paper">
+                סגירה
+              </button>
+            </div>
           </div>
         )}
 
@@ -149,6 +211,10 @@ export default function InstallPrompt() {
       </div>
     </div>
   )
+}
+
+function Num({ n }: { n: number }) {
+  return <span className="w-7 h-7 rounded-full bg-rose text-white text-[13px] font-bold flex items-center justify-center shrink-0">{n}</span>
 }
 
 function ShareGlyph() {
