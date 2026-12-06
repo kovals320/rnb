@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase, errText } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { ils, netOf } from '../lib/money'
+import { downloadFile } from '../lib/files'
 import { BackLink, ErrorBox, Eyebrow, Icon, Page, Spinner, Title } from '../components/ui'
 
 type Row = { team_id: string | null; team_name: string; color: string; jobs_submitted: number; gross: number; net: number; days_with_revenue: number }
@@ -28,6 +29,7 @@ export default function Summary() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [rev, setRev] = useState<Rev[]>([])
   const [error, setError] = useState('')
+  const [exporting, setExporting] = useState(false)
   const seesAll = isAdmin || !!profile?.sees_all_revenue
 
   useEffect(() => {
@@ -50,6 +52,19 @@ export default function Summary() {
   const days = useMemo(() => [...new Set(rev.map((r) => r.date))], [rev])
   const [y, mo] = month.split('-').map(Number)
   const go = (m: string) => setParams({ m }, { replace: true })
+
+  async function exportExcel() {
+    if (!rows) return
+    setExporting(true)
+    setError('')
+    try {
+      const { buildSummaryExport } = await import('../lib/summaryExport')
+      downloadFile(await buildSummaryExport(month, `${MONTHS[mo - 1]} ${y}`, rows, rev))
+    } catch (e) {
+      setError('הייצוא נכשל: ' + errText(e))
+    }
+    setExporting(false)
+  }
 
   return (
     <Page bottom={false}>
@@ -110,6 +125,10 @@ export default function Summary() {
                 </div>
               </div>
             )}
+            <button onClick={exportExcel} disabled={exporting} className="h-[52px] rounded-full border border-line bg-white font-bold text-[15px] flex items-center justify-center gap-2 disabled:opacity-60">
+              <Icon name="download" size={18} />
+              {exporting ? 'מכין את הקובץ…' : 'ייצוא לאקסל עם גרפים'}
+            </button>
             {noTeam && noTeam.jobs_submitted > 0 && <p className="m-0 text-[13px] text-muted">עוד {noTeam.jobs_submitted} עבודות שהוגשו בחודש הזה בלי צוות, ולא נספרו באף צוות.</p>}
           </>
         )}
