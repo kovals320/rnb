@@ -7,7 +7,7 @@ import { NO_TEAM_COLOR, useTeams } from '../lib/teams'
 import DayRevenue from '../components/DayRevenue'
 import PushPrompt from '../components/PushPrompt'
 import CheckinNudge from '../components/CheckinNudge'
-import { fmtDuration, minutesBetween } from '../lib/duration'
+import { clock, fmtDuration, minutesBetween } from '../lib/duration'
 import { ActionButton, BottomBar, ErrorBox, Eyebrow, Icon, Page, Spinner, StatusPill, Title, TopBar } from '../components/ui'
 
 type Row = {
@@ -139,7 +139,7 @@ export default function Schedule() {
                     {extra.length > 0 && <span className="text-rose font-semibold"> · +{extra.length} {extra.length === 1 ? 'משימה נוספת' : 'משימות נוספות'}</span>}
                     {fixed.length === 0 && extra.length === 0 && <span className="text-muted"> · אין משימות</span>}
                     {profile?.role !== 'worker' && r.status === 'submitted' && minutesBetween(r.started_at, r.submitted_at) != null && <span className="text-muted"> · {fmtDuration(minutesBetween(r.started_at, r.submitted_at))}</span>}
-                    {r.status !== 'submitted' && r.started_at && <span className="text-sage-dark font-semibold"> · בעבודה</span>}
+                    {r.status !== 'submitted' && r.started_at && <span className="text-sage-dark font-semibold"> · בעבודה מ-{clock(r.started_at)}</span>}
                   </div>
                 </div>
               </Link>

@@ -1,6 +1,6 @@
 // Rose&Bloom service worker: makes the app installable and shows the last loaded app shell when offline.
 // Only page navigations are handled (network first). Data requests to Supabase are never touched.
-const CACHE = 'rnb-shell-v2'
+const CACHE = 'rnb-shell-v3'
 self.addEventListener('install', (e) => {
   self.skipWaiting()
   e.waitUntil(caches.open(CACHE).then((c) => c.add('/')).catch(() => {}))
@@ -12,7 +12,8 @@ self.addEventListener('push', (e) => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch { d = { title: e.data && e.data.text() } }
   e.waitUntil(self.registration.showNotification(d.title || 'Rose&Bloom', {
-    body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', dir: 'rtl', lang: 'he', data: { url: d.url || '/' },
+    body: d.body || '', icon: '/icon-192.png', badge: '/badge-96.png', dir: 'rtl', lang: 'he', data: { url: d.url || '/' },
+    tag: d.url || undefined, renotify: true, requireInteraction: true, vibrate: [200, 100, 200], timestamp: Date.now(),
   }))
 })
 self.addEventListener('notificationclick', (e) => {
