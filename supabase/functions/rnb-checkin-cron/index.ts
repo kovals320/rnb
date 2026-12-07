@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
   const ids = (users as string[]) ?? []
   if (ids.length) {
     const title = kind === 'ask' ? 'איך היה היום?' : 'תזכורת: שאלון יומי'
-    const text = kind === 'ask' ? 'דקה אחת: קושי תפעולי, חברתי והערות' : 'עוד לא מילאת את השאלון של היום. אפשר עד חצות.'
+    const text = kind === 'ask' ? 'דקה אחת: דירוג תפעולי, חברתי והערות' : 'עוד לא מילאת את השאלון של היום. אפשר עד חצות.'
     const { error: e2 } = await db.rpc('rnb_notify', { p_users: ids, p_title: title, p_body: text, p_url: '/checkin' })
     if (e2) return Response.json({ error: e2.message }, { status: 500 })
   }

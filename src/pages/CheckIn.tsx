@@ -4,13 +4,16 @@ import { useAuth } from '../lib/auth'
 import { longDate, today } from '../lib/dates'
 import { BackLink, ErrorBox, Eyebrow, Icon, Page, Spinner, Title } from '../components/ui'
 
-const LABELS = ['', 'קל מאוד', 'קל', 'בינוני', 'קשה', 'קשה מאוד']
+// Day quality: 1 = worst, 5 = best. Difficulty: 1 = easy, 5 = very hard.
+const GOOD = ['', 'גרוע מאוד', 'לא טוב', 'בינוני', 'טוב', 'מצוין']
+const HARD = ['', 'קל מאוד', 'קל', 'בינוני', 'קשה', 'קשה מאוד']
 
 // Daily team-leader check-in. One answer per day, editable until midnight. Only Tal sees the answers.
 export default function CheckIn() {
   const { profile } = useAuth()
   const [op, setOp] = useState(0)
   const [social, setSocial] = useState(0)
+  const [difficulty, setDifficulty] = useState(0)
   const [notes, setNotes] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -20,10 +23,11 @@ export default function CheckIn() {
 
   useEffect(() => {
     if (!profile) return
-    supabase.from('rnb_checkins').select('op_score,social_score,notes').eq('leader_id', profile.id).eq('date', date).maybeSingle().then(({ data }) => {
+    supabase.from('rnb_checkins').select('op_score,social_score,difficulty,notes').eq('leader_id', profile.id).eq('date', date).maybeSingle().then(({ data }) => {
       if (data) {
         setOp(data.op_score)
         setSocial(data.social_score)
+        setDifficulty(data.difficulty ?? 0)
         setNotes(data.notes ?? '')
         setSaved(true)
       }
@@ -34,7 +38,7 @@ export default function CheckIn() {
   async function submit() {
     setBusy(true)
     setError('')
-    const { error } = await supabase.rpc('rnb_submit_checkin', { p_op: op, p_social: social, p_notes: notes })
+    const { error } = await supabase.rpc('rnb_submit_checkin', { p_op: op, p_social: social, p_difficulty: difficulty, p_notes: notes })
     setBusy(false)
     if (error) return setError('לא נשמר: ' + errText(error))
     setSaved(true)
@@ -54,14 +58,15 @@ export default function CheckIn() {
         <Spinner />
       ) : (
         <div className="px-[22px] pt-5 flex flex-col gap-6 pb-safe">
-          <Scale title="קושי תפעולי" hint="עבודה, ציוד, לוחות זמנים" value={op} onChange={(v) => (setOp(v), setSaved(false))} />
-          <Scale title="קושי חברתי" hint="אווירה בצוות, תקשורת, לקוחות" value={social} onChange={(v) => (setSocial(v), setSaved(false))} />
+          <Scale title="איך היה היום תפעולית?" hint="עבודה, ציוד, לוחות זמנים" labels={GOOD} value={op} onChange={(v) => (setOp(v), setSaved(false))} />
+          <Scale title="איך היה היום חברתית?" hint="אווירה בצוות, תקשורת, לקוחות" labels={GOOD} value={social} onChange={(v) => (setSocial(v), setSaved(false))} />
+          <Scale title="מה הייתה רמת הקושי?" hint="כמה העבודה היום הייתה קשה פיזית ומבחינת עומס" labels={HARD} value={difficulty} onChange={(v) => (setDifficulty(v), setSaved(false))} />
           <label className="flex flex-col gap-1.5">
             <span className="font-bold text-[17px]">הערות</span>
             <textarea value={notes} onChange={(e) => (setNotes(e.target.value), setSaved(false))} rows={4} placeholder="משהו שכדאי שטל ידע? (לא חובה)" className="rounded-[14px] border border-line bg-white p-3 text-[16px] resize-y" />
           </label>
           <ErrorBox>{error}</ErrorBox>
-          <button onClick={submit} disabled={busy || !op || !social || saved} className="h-[56px] rounded-full bg-ink text-paper font-bold text-[16px] flex items-center justify-center gap-2 disabled:opacity-50">
+          <button onClick={submit} disabled={busy || !op || !social || !difficulty || saved} className="h-[56px] rounded-full bg-ink text-paper font-bold text-[16px] flex items-center justify-center gap-2 disabled:opacity-50">
             {saved ? (
               <>
                 <Icon name="check" size={18} stroke={2.6} /> נשלח
@@ -72,29 +77,29 @@ export default function CheckIn() {
               'שליחה'
             )}
           </button>
-          {!op || !social ? <p className="m-0 -mt-3 text-center text-[13px] text-muted">צריך לבחור ציון בשתי השאלות</p> : null}
+          {!op || !social || !difficulty ? <p className="m-0 -mt-3 text-center text-[13px] text-muted">צריך לבחור ציון בכל שלוש השאלות</p> : null}
         </div>
       )}
     </Page>
   )
 }
 
-function Scale({ title, hint, value, onChange }: { title: string; hint: string; value: number; onChange: (v: number) => void }) {
+function Scale({ title, hint, labels, value, onChange }: { title: string; hint: string; labels: string[]; value: number; onChange: (v: number) => void }) {
   return (
     <fieldset className="border-0 p-0 m-0">
       <legend className="font-bold text-[17px]">{title}</legend>
       <div className="text-[13px] text-muted">{hint}</div>
       <div className="grid grid-cols-5 gap-2 mt-2.5" role="radiogroup">
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} role="radio" aria-checked={value === n} aria-label={`${n} – ${LABELS[n]}`} onClick={() => onChange(n)} className={`h-14 rounded-[14px] border text-[20px] font-bold ${value === n ? 'bg-ink border-ink text-paper' : 'bg-white border-line'}`}>
+          <button key={n} role="radio" aria-checked={value === n} aria-label={`${n} – ${labels[n]}`} onClick={() => onChange(n)} className={`h-14 rounded-[14px] border text-[20px] font-bold ${value === n ? 'bg-ink border-ink text-paper' : 'bg-white border-line'}`}>
             {n}
           </button>
         ))}
       </div>
       <div className="flex justify-between text-[12px] text-muted mt-1.5">
-        <span>1 · קל מאוד</span>
-        <span>{value ? LABELS[value] : ''}</span>
-        <span>קשה מאוד · 5</span>
+        <span>1 · {labels[1]}</span>
+        <span className="font-semibold text-ink">{value ? labels[value] : ''}</span>
+        <span>{labels[5]} · 5</span>
       </div>
     </fieldset>
   )
