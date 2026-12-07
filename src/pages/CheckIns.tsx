@@ -5,7 +5,7 @@ import { useTeams, NO_TEAM_COLOR } from '../lib/teams'
 import { dayName, shortDate } from '../lib/dates'
 import { BackLink, ErrorBox, Eyebrow, Icon, Page, Spinner, Title } from '../components/ui'
 
-type C = { id: string; date: string; op_score: number; social_score: number; difficulty: number | null; notes: string | null; updated_at: string; leader: { id: string; display_name: string } | null }
+type C = { id: string; date: string; op_score: number | null; social_score: number | null; difficulty: number | null; logistics_score: number | null; team_issues: string | null; notes: string | null; updated_at: string; leader: { id: string; display_name: string } | null }
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר']
 const pad = (n: number) => String(n).padStart(2, '0')
 const shift = (m: string, by: number) => {
@@ -29,7 +29,7 @@ export default function CheckIns() {
     const to = `${month}-${pad(new Date(y, mo, 0).getDate())}`
     supabase
       .from('rnb_checkins')
-      .select('id,date,op_score,social_score,difficulty,notes,updated_at,leader:rnb_profiles(id,display_name)')
+      .select('id,date,op_score,social_score,difficulty,logistics_score,team_issues,notes,updated_at,leader:rnb_profiles(id,display_name)')
       .gte('date', `${month}-01`)
       .lte('date', to)
       .order('date', { ascending: false })
@@ -40,7 +40,8 @@ export default function CheckIns() {
   }, [month, y, mo])
 
   const colorOf = (id?: string) => teams.find((t) => t.leader_id === id)?.color ?? NO_TEAM_COLOR
-  const leaders = [...new Map((rows ?? []).filter((r) => r.leader).map((r) => [r.leader!.id, r.leader!])).values()]
+  const logi = (rows ?? []).filter((r) => r.logistics_score != null)
+  const leaders = [...new Map((rows ?? []).filter((r) => r.leader && r.op_score != null).map((r) => [r.leader!.id, r.leader!])).values()]
   const avg = (xs: (number | null)[]) => ((ys) => (ys.length ? (ys.reduce((a, b) => a + b, 0) / ys.length).toFixed(1) : '—'))(xs.filter((x): x is number => x != null))
   const go = (m: string) => setParams({ m }, { replace: true })
 
@@ -82,7 +83,7 @@ export default function CheckIns() {
                 <span className="text-muted text-center">קושי</span>
                 <span className="text-muted text-center">ימים</span>
                 {leaders.map((l) => {
-                  const mine = rows.filter((r) => r.leader?.id === l.id)
+                  const mine = rows.filter((r) => r.leader?.id === l.id && r.op_score != null)
                   return (
                     <div key={l.id} className="contents">
                       <span className="font-bold flex items-center gap-1.5">
@@ -97,8 +98,16 @@ export default function CheckIns() {
                   )
                 })}
               </div>
-              <p className="m-0 mt-2 text-[12px] text-muted">בכל השאלות 5 = הכי טוב<br />תפעולי, חברתי: 1 = גרוע מאוד · 5 = מצוין · קושי: 1 = קשה מאוד · 5 = קל מאוד</p>
+              <p className="m-0 mt-2 text-[12px] text-muted">בכל השאלות 5 = הכי טוב<br />תפעולי / חברתי / לוגיסטיקה: 1 גרוע מאוד – 5 מצוין<br />קושי: 1 קשה מאוד – 5 קל מאוד</p>
             </div>
+            {logi.length > 0 && (
+              <div className="rounded-[18px] border border-line bg-white px-4 py-3 flex items-center justify-between text-[14px]">
+                <span className="text-muted">לוגיסטיקה · ממוצע החודש</span>
+                <span>
+                  <b className="tabular-nums">{avg(logi.map((r) => r.logistics_score))}</b> <span className="text-muted">· {logi.length} ימים</span>
+                </span>
+              </div>
+            )}
             {rows.map((r) => (
               <div key={r.id} className="rounded-[18px] bg-white border border-line px-4 py-3" style={{ borderInlineStartWidth: 4, borderInlineStartColor: colorOf(r.leader?.id) }}>
                 <div className="flex items-center justify-between gap-2">
@@ -108,10 +117,17 @@ export default function CheckIns() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-[15px]">
-                  <Score label="תפעולי" v={r.op_score} />
-                  <Score label="חברתי" v={r.social_score} />
+                  {r.op_score != null && <Score label="תפעולי" v={r.op_score} />}
+                  {r.social_score != null && <Score label="חברתי" v={r.social_score} />}
+                  {r.logistics_score != null && <Score label="לוגיסטיקה" v={r.logistics_score} />}
                   {r.difficulty != null && <Score label="קושי" v={r.difficulty} />}
                 </div>
+                {r.team_issues && (
+                  <p className="m-0 mt-2 text-[15px] whitespace-pre-wrap">
+                    <span className="text-muted">קשיים בצוותים: </span>
+                    {r.team_issues}
+                  </p>
+                )}
                 {r.notes && <p className="m-0 mt-2 text-[15px] whitespace-pre-wrap">{r.notes}</p>}
               </div>
             ))}

@@ -113,3 +113,4 @@ create table public.rnb_settings (key text primary key, value text);  -- report_
 -- rnb_profiles.managed_login: rnb-admin set_password works only for logins it created (accounts may be shared with other apps).
 -- rnb_profiles_guard trigger: id, email, managed_login, sees_checkins, notify_start, sees_all_revenue change only server-side.
 -- All rnb_* functions/tables revoked from anon; rnb_notify / rnb_checkin_targets service_role only.
+-- rnb_profiles.checkin_form: 'team' (op/social/difficulty/notes) or 'logistics' (Dima: logistics_score + team_issues, rnb_submit_checkin_logistics).

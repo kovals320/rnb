@@ -14,6 +14,9 @@ export default function CheckIn() {
   const [op, setOp] = useState(0)
   const [social, setSocial] = useState(0)
   const [difficulty, setDifficulty] = useState(0)
+  const [logistics, setLogistics] = useState(0)
+  const [issues, setIssues] = useState('')
+  const isLogistics = profile?.checkin_form === 'logistics'
   const [notes, setNotes] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -23,22 +26,27 @@ export default function CheckIn() {
 
   useEffect(() => {
     if (!profile) return
-    supabase.from('rnb_checkins').select('op_score,social_score,difficulty,notes').eq('leader_id', profile.id).eq('date', date).maybeSingle().then(({ data }) => {
+    supabase.from('rnb_checkins').select('op_score,social_score,difficulty,notes,logistics_score,team_issues').eq('leader_id', profile.id).eq('date', date).maybeSingle().then(({ data }) => {
       if (data) {
-        setOp(data.op_score)
-        setSocial(data.social_score)
+        setOp(data.op_score ?? 0)
+        setSocial(data.social_score ?? 0)
+        setLogistics(data.logistics_score ?? 0)
+        setIssues(data.team_issues ?? '')
         setDifficulty(data.difficulty ?? 0)
         setNotes(data.notes ?? '')
-        setSaved(true)
+        // an answer counts only if it matches this person's form
+        setSaved(isLogistics ? data.logistics_score != null : data.op_score != null)
       }
       setLoaded(true)
     })
-  }, [profile, date])
+  }, [profile, date, isLogistics])
 
   async function submit() {
     setBusy(true)
     setError('')
-    const { error } = await supabase.rpc('rnb_submit_checkin', { p_op: op, p_social: social, p_difficulty: difficulty, p_notes: notes })
+    const { error } = isLogistics
+      ? await supabase.rpc('rnb_submit_checkin_logistics', { p_logistics: logistics, p_issues: issues })
+      : await supabase.rpc('rnb_submit_checkin', { p_op: op, p_social: social, p_difficulty: difficulty, p_notes: notes })
     setBusy(false)
     if (error) return setError('לא נשמר: ' + errText(error))
     setSaved(true)
@@ -58,6 +66,16 @@ export default function CheckIn() {
         <Spinner />
       ) : (
         <div className="px-[22px] pt-5 flex flex-col gap-6 pb-safe">
+          {isLogistics ? (
+            <>
+          <Scale title="איך היום התנהל ברמה הלוגיסטית?" hint="תיאום, ציוד, רכבים, הגעה ללקוחות" labels={GOOD} value={logistics} onChange={(v) => (setLogistics(v), setSaved(false))} />
+          <label className="flex flex-col gap-1.5">
+            <span className="font-bold text-[17px]">באילו קשיים הצוותים נתקלו?</span>
+            <textarea value={issues} onChange={(e) => (setIssues(e.target.value), setSaved(false))} rows={5} placeholder="לפי צוות או באופן כללי (לא חובה)" className="rounded-[14px] border border-line bg-white p-3 text-[16px] resize-y" />
+          </label>
+            </>
+          ) : (
+            <>
           <Scale title="איך היה היום תפעולית?" hint="עבודה, ציוד, לוחות זמנים" labels={GOOD} value={op} onChange={(v) => (setOp(v), setSaved(false))} />
           <Scale title="איך היה היום חברתית?" hint="אווירה בצוות, תקשורת, לקוחות" labels={GOOD} value={social} onChange={(v) => (setSocial(v), setSaved(false))} />
           <Scale title="מה הייתה רמת הקושי?" hint="כמה העבודה היום הייתה קשה פיזית ומבחינת עומס" labels={HARD} value={difficulty} onChange={(v) => (setDifficulty(v), setSaved(false))} />
@@ -65,8 +83,10 @@ export default function CheckIn() {
             <span className="font-bold text-[17px]">הערות</span>
             <textarea value={notes} onChange={(e) => (setNotes(e.target.value), setSaved(false))} rows={4} placeholder="משהו שכדאי שטל ידע? (לא חובה)" className="rounded-[14px] border border-line bg-white p-3 text-[16px] resize-y" />
           </label>
+            </>
+          )}
           <ErrorBox>{error}</ErrorBox>
-          <button onClick={submit} disabled={busy || !op || !social || !difficulty || saved} className="h-[56px] rounded-full bg-ink text-paper font-bold text-[16px] flex items-center justify-center gap-2 disabled:opacity-50">
+          <button onClick={submit} disabled={busy || (isLogistics ? !logistics : !op || !social || !difficulty) || saved} className="h-[56px] rounded-full bg-ink text-paper font-bold text-[16px] flex items-center justify-center gap-2 disabled:opacity-50">
             {saved ? (
               <>
                 <Icon name="check" size={18} stroke={2.6} /> נשלח
@@ -77,7 +97,7 @@ export default function CheckIn() {
               'שליחה'
             )}
           </button>
-          {!op || !social || !difficulty ? <p className="m-0 -mt-3 text-center text-[13px] text-muted">צריך לבחור ציון בכל שלוש השאלות</p> : null}
+          {(isLogistics ? !logistics : !op || !social || !difficulty) ? <p className="m-0 -mt-3 text-center text-[13px] text-muted">{isLogistics ? 'צריך לבחור ציון' : 'צריך לבחור ציון בכל שלוש השאלות'}</p> : null}
         </div>
       )}
     </Page>
