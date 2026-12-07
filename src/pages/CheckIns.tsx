@@ -97,7 +97,7 @@ export default function CheckIns() {
                   )
                 })}
               </div>
-              <p className="m-0 mt-2 text-[12px] text-muted">תפעולי, חברתי: 1 = גרוע מאוד · 5 = מצוין<br />קושי: 1 = קל מאוד · 5 = קשה מאוד</p>
+              <p className="m-0 mt-2 text-[12px] text-muted">בכל השאלות 5 = הכי טוב<br />תפעולי, חברתי: 1 = גרוע מאוד · 5 = מצוין · קושי: 1 = קשה מאוד · 5 = קל מאוד</p>
             </div>
             {rows.map((r) => (
               <div key={r.id} className="rounded-[18px] bg-white border border-line px-4 py-3" style={{ borderInlineStartWidth: 4, borderInlineStartColor: colorOf(r.leader?.id) }}>

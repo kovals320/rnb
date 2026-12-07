@@ -102,7 +102,7 @@ create table public.rnb_settings (key text primary key, value text);  -- report_
 -- rnb_notify(users[], title, body, url): pg_net → edge function rnb-push (x-rnb-secret header).
 
 -- ── Stage 4: daily team-leader check-in ────────────────────────────────
--- rnb_checkins(leader_id, date, op_score / social_score 1-5 (1 worst, 5 best), difficulty 1-5 (1 easy, 5 hardest), notes) unique per leader/day.
+-- rnb_checkins(leader_id, date, op_score / social_score 1-5 (1 worst, 5 best), difficulty 1-5 (1 hardest, 5 easiest), notes) unique per leader/day.
 -- Read: rnb_sees_checkins() (profiles.sees_checkins = Tal only) or the leader's own row for today. Write: rnb_submit_checkin() (today only).
 -- pg_cron 'rnb-checkin' (0 14-17 * * 0-4 UTC) → edge function rnb-checkin-cron, which acts at 17:00 (ask) / 19:00 (remind) Israel time,
 -- only for active team leaders assigned to a job that day, skipping Fri/Sat, chag days, their eves, Yom HaZikaron and Yom HaAtzma'ut (@hebcal/core, Israel).

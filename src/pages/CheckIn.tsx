@@ -4,9 +4,9 @@ import { useAuth } from '../lib/auth'
 import { longDate, today } from '../lib/dates'
 import { BackLink, ErrorBox, Eyebrow, Icon, Page, Spinner, Title } from '../components/ui'
 
-// Day quality: 1 = worst, 5 = best. Difficulty: 1 = easy, 5 = very hard.
+// All scales: 1 = worst, 5 = best (difficulty: 1 = very hard, 5 = very easy).
 const GOOD = ['', 'גרוע מאוד', 'לא טוב', 'בינוני', 'טוב', 'מצוין']
-const HARD = ['', 'קל מאוד', 'קל', 'בינוני', 'קשה', 'קשה מאוד']
+const HARD = ['', 'קשה מאוד', 'קשה', 'בינוני', 'קל', 'קל מאוד']
 
 // Daily team-leader check-in. One answer per day, editable until midnight. Only Tal sees the answers.
 export default function CheckIn() {
